@@ -157,7 +157,10 @@ class EntryGroups extends Controller
         }
 
         // One grouped query: how many of the group's entries sit in each status.
+        // toBase() keeps global scopes but returns plain rows, since these
+        // aggregate rows are not Entry models.
         $statusCounts = $model->entries()
+            ->toBase()
             ->selectRaw('status_id, status_handle, COUNT(*) as count')
             ->groupBy('status_id', 'status_handle')
             ->get()

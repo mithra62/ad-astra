@@ -328,7 +328,7 @@ class MediaLibraries extends Controller
      *
      * @return array<string, mixed>
      */
-    private function input(Request $request): array
+    private function input(StoreMediaLibraryFormRequest $request): array
     {
         $data = $request->validated();
 
