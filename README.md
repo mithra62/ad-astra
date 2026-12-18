@@ -133,9 +133,9 @@ class CaseStudyEntryType extends AbstractEntryType
 }
 ```
 
-Registering it takes three steps: extend `AbstractEntryType`, register a `behavior.*` morph alias for the class in a service provider (`Relation::morphMap(['behavior.case-study' => CaseStudyEntryType::class])`), and create an `entry_behaviors` row whose `class` column holds that alias. Any entry type can then point at the behavior via `entry_behavior_id`.
+Registering it takes three steps: extend `AbstractEntryType`, register a `behavior.*` alias for the class in a service provider (`EntryBehaviorRegistry::register(['behavior.case-study' => CaseStudyEntryType::class])`, from `AdAstra\EntryTypes\EntryBehaviorRegistry`), and create an `entry_behaviors` row whose `class` column holds that alias. Any entry type can then point at the behavior via `entry_behavior_id`.
 
-The binding design matters as much as the hooks. The schema side (entry types, field layouts) stays admin-managed data; the behavior side stays versioned code. The two meet through a morph alias (never a hardcoded class name in a form), so classes can be renamed without orphaning database rows. And the system degrades gracefully: an entry type with no behavior, or a behavior whose class has gone missing, falls back to `GeneralEntryType` (base behavior, no customization) rather than fatally erroring. Hooks are resolved through `EntryTypeRegistry`, which caches one instance per type for the life of the process, so behavior classes are written stateless.
+The binding design matters as much as the hooks. The schema side (entry types, field layouts) stays admin-managed data; the behavior side stays versioned code. The two meet through a registry alias (never a hardcoded class name in a form), so classes can be renamed without orphaning database rows. And the system degrades gracefully: an entry type with no behavior, or a behavior whose class has gone missing, falls back to `GeneralEntryType` (base behavior, no customization) rather than fatally erroring. Hooks are resolved through `EntryTypeRegistry`, which caches one instance per type for the life of the process, so behavior classes are written stateless.
 
 Eleven behaviors ship in core as working examples (`packages/core/src/EntryTypes/`): blog posts compute reading time, products auto-set out-of-stock status and refuse to publish without a SKU, podcast episodes auto-number themselves under a row lock, job listings expire past their closing date, and events, videos, and news articles enforce their own validation rules.
 
@@ -188,7 +188,7 @@ $posts = Entries::query()
 
 Beyond `inGroup()`, `ofType()`, `published()`, `withStatus()`, `withAuthor()`, and `withCategory()`, the builder can filter directly on custom field values with `whereField()`, which resolves each field's typed storage column. Every result set is fetched with the full eager-load set applied automatically (groups, types, authors, categories, field values, and relationships), so accessing field data never triggers N+1 queries.
 
-Services are exposed through facades: `Entries`, `Content`, `EntryTypes`, `EntryGroups`, `Categories`, `Users`, `Settings`, `Fields`, `Files`, and `MediaStorage`.
+Services are exposed through facades: `Entries`, `Content`, `EntryTypes`, `EntryGroups`, `EntryAuthors`, `Categories`, `Users`, `Settings`, `Fields`, `Files`, and `MediaStorage`.
 
 ---
 
@@ -249,7 +249,7 @@ The technology stack supports the architecture. It is not the architecture.
 - Public site routing through the `Site` controller (`AdAstra\Http\Controllers\Site`) and `SiteRouter`, which tries route drivers in the order set by `site.routing.priority`: entry-tree pages first, then Twig template pages. (Drivers implement `RouteDriverInterface`; adding a new driver currently also requires registering it in `SiteRouter::drivers()`.)
 - Admin UI under `/admin` for users, roles, account settings, tokens, entries, entry groups, entry types, categories, statuses, fields, field layouts, media libraries, and domain/user settings.
 - API routes under `/api/v1`, protected by Sanctum; see [API](#api) below for the resource list.
-- OAuth/social login via Socialite (`packages/core/src/Http/Controllers/Login.php`), with `app:refresh-tokens` available to refresh expiring OAuth tokens (not currently scheduled; run manually or add a schedule entry).
+- OAuth/social login via Socialite (`packages/core/src/Http/Controllers/Login.php`), with `adastra:refresh-tokens` available to refresh expiring OAuth tokens (not currently scheduled; run manually or add a schedule entry).
 - Content modeling through entry groups, entry types, behaviors, fields, field groups, field layouts, statuses, categories, entry relationships, and entry tree routing.
 - Bot-blocking middleware (`BotBlockRequest`) and webhook-client infrastructure for external integrations.
 - Config-driven settings domains in `packages/core/config/settings.php`: settings are schema-defined (no migration per setting), stored in typed columns, and resolved user override, then system value, then config default.
@@ -357,16 +357,40 @@ The PHPUnit configuration uses the `testing` environment and `database/testing.s
 
 API endpoints are registered under `/api/v1` and require Sanctum authentication.
 
-Current API resources:
+Current API resources (run `php artisan route:list --path=api/v1` for the full method-by-method list):
+
+**Account and users**
 
 - `GET|PUT /api/v1/account`, plus `PUT /api/v1/account/password` and `PUT /api/v1/account/email`
 - `/api/v1/users`
-- `/api/v1/entry-groups`, with entries nested at `/api/v1/entry-groups/{group}/entries`
+
+**Entries**
+
+- `/api/v1/entry-groups`, plus `GET /api/v1/entry-groups/{group}/schema` (everything the entry create/edit form needs in one call)
+- Entries nested at `/api/v1/entry-groups/{group}/entries`, and addressable by ID alone at `GET|PUT|DELETE /api/v1/entries/{entry}`
+- `GET /api/v1/entries/parent-picker` for the Entry Tree parent search
+- `/api/v1/entry-types`
+- `GET /api/v1/entry-behaviors` (read-only lookup)
+
+**Fields and field layouts**
+
+- `/api/v1/field-groups`, with fields nested at `/api/v1/field-groups/{group}/fields`
+- `GET /api/v1/field-types` (read-only) and `GET /api/v1/field-types/{id}/settings` for each type's settings form
+- `/api/v1/field-layouts`, with tabs at `/api/v1/field-layouts/{layout}/tabs` (plus `GET .../tabs/{tab}/available-fields`) and tab elements at `.../tabs/{tab}/elements` (plus `PUT .../elements/bulk`)
+
+**Taxonomy and workflow**
+
 - `/api/v1/category-groups`, with categories nested at `/api/v1/category-groups/{group}/categories`
 - `/api/v1/status-groups`
 - `/api/v1/statuses`
 
-Every API route is wrapped in `LogRequestResponse`, which records the request route, method, user ID, sanitized request payload/headers, sanitized response headers, and the response status code to `api_logs`. Response *bodies* are intentionally not captured; only an allowlist-based redaction was feasible for response shapes, which would require ongoing maintenance as resources change, so response-body logging was dropped rather than risk silently leaking sensitive data. `api_logs` rows are pruned daily (90-day retention) via Laravel's scheduler.
+**Media**
+
+- `/api/v1/media-libraries`, plus `GET /api/v1/media-libraries/options` (available storage disks)
+- `GET|POST /api/v1/media-libraries/{library}/media` to list and upload a library's media
+- `GET /api/v1/media` and `GET /api/v1/media/picker` across libraries, and `GET|PUT|DELETE /api/v1/media/{media}` plus `GET /api/v1/media/{media}/download`
+
+Every API route is wrapped in `LogRequestResponse`, which records the request route, method, user ID, sanitized request payload/headers, sanitized response headers, and the response status code to `api_logs`. Response *bodies* are intentionally not captured; only an allowlist-based redaction was feasible for response shapes, which would require ongoing maintenance as resources change, so response-body logging was dropped rather than risk silently leaking sensitive data. `api_logs` rows are pruned daily via Laravel's scheduler. Retention defaults to 90 days and is set with `API_LOG_RETENTION_DAYS` (config key `api.logging.retention_days`); `0` keeps logs forever.
 
 Generate Swagger documentation with:
 
@@ -385,12 +409,17 @@ php artisan adastra:validate-class-references
 php artisan schedule:run
 php artisan queue:work
 php artisan adastra:refresh-tokens
+php artisan adastra:inspect
+php artisan adastra:config
+php artisan adastra:providers
 ```
+
+`adastra:inspect`, `adastra:config`, and `adastra:providers` are read-only system views: installed third-party packages and their configuration, config files (`--published`, `--vendor`, or `--app`), and registered service providers. Each takes `--json` for machine-readable output.
 
 `adastra:doctor` produces a read-only health report for the installation (exit 0 healthy / 2 failures; `--strict` promotes warnings, `--format=json` for machine-readable output). Checks are ordinary classes tagged `adastra.doctor.checks` in the service provider, so new checks can be added by tagging additional classes.
 
-`adastra:validate-class-references` checks `entry_behaviors.class` (morph alias) and `field_types.object` (FQCN) references before deployment, failing if any are broken. (Also runs as part of `adastra:doctor`; the old `app:validate-class-references` name still works as an alias.)
+`adastra:validate-class-references` checks `entry_behaviors.class` (behavior registry alias) and `field_types.object` (FQCN) references before deployment, failing if any are broken. (Also runs as part of `adastra:doctor`; the old `app:validate-class-references` name still works as an alias.)
 
-`app:refresh-tokens` refreshes expiring OAuth tokens through `TokenRefreshService`. It is implemented but not registered in the scheduler, so run it manually or add a schedule entry if automatic refresh is needed.
+`adastra:refresh-tokens` refreshes expiring OAuth tokens through `TokenRefreshService`. It is implemented but not registered in the scheduler, so run it manually or add a schedule entry if automatic refresh is needed.
 
 In production, run the Laravel scheduler every minute (e.g. via cron) so the daily jobs execute: `AdAstra\Jobs\PruneApiLogs` at 02:00, `PruneGateBypassLogs` at 02:10, and `PurgeDeletedMedia` at 03:00 (`packages/core/routes/console.php`). All are dispatched as queued jobs, so an active queue worker must also be running for them to actually execute.

@@ -10,6 +10,12 @@ parameters:
     databaseMigrationsPath:
         - packages/core/database/migrations
     level: 5
+    # Where env() is allowed. Setting this replaces Larastan's default
+    # (the host's config/ only), so list both; the package config is merged
+    # via mergeConfigFrom() and so is cached like any other config file.
+    configDirectories:
+        - config
+        - packages/core/config
     ignoreErrors:
         # Faker's Generator dispatches through dynamic providers, and optional()
         # returns a runtime proxy, so neither is statically resolvable. Scoped to

@@ -4,7 +4,10 @@
 Release --
 
 - ADDED: Blueprint layer for reuse on objects and implemented within the Field layer (#71) 
+- ADDED: REST endpoints for the full data model: entry types, entry behaviors, field groups, fields, field types, field layouts (tabs and elements), media libraries, and media, plus entries by ID, the entry group schema, and the Entry Tree parent picker
+- ADDED: `adastra:inspect`, `adastra:config`, and `adastra:providers` system inspection commands
 - UPDATED: Code docblocks for PHPStan to hit level 5 (#81)
+- UPDATED: API log retention is now configurable via `API_LOG_RETENTION_DAYS` (default 90; `0` keeps logs forever)
 
 ### Version 0.0.2 (Alpha 2)
 Release July 17, 2026
