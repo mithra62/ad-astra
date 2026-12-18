@@ -67,6 +67,39 @@ class PruneApiLogsTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // Configurable retention (api.logging.retention_days)
+    // -------------------------------------------------------------------------
+
+    public function test_default_retention_is_90_days(): void
+    {
+        $this->assertSame(90, config('api.logging.retention_days'));
+    }
+
+    public function test_configured_retention_window_is_honoured(): void
+    {
+        config(['api.logging.retention_days' => 7]);
+
+        $old = $this->apiLog(daysAgo: 8);
+        $recent = $this->apiLog(daysAgo: 6);
+
+        (new PruneApiLogs())->handle();
+
+        $this->assertDatabaseMissing('api_logs', ['id' => $old->id]);
+        $this->assertDatabaseHas('api_logs', ['id' => $recent->id]);
+    }
+
+    public function test_zero_retention_keeps_logs_forever(): void
+    {
+        config(['api.logging.retention_days' => 0]);
+
+        $ancient = $this->apiLog(daysAgo: 3650);
+
+        (new PruneApiLogs())->handle();
+
+        $this->assertDatabaseHas('api_logs', ['id' => $ancient->id]);
+    }
+
+    // -------------------------------------------------------------------------
     // No self-rescheduling
     // -------------------------------------------------------------------------
 
