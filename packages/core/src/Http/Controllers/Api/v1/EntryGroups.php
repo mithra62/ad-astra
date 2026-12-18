@@ -7,8 +7,14 @@ use AdAstra\Http\Controllers\Api\Controller;
 use AdAstra\Http\Requests\Entry\Group\EditEntryGroupRequest;
 use AdAstra\Http\Requests\Entry\Group\StoreEntryGroupRequest;
 use AdAstra\Http\Resources\Api\EntryGroupCollection;
+use AdAstra\Http\Resources\Api\CategoryResource;
 use AdAstra\Http\Resources\Api\EntryGroupResource;
+use AdAstra\Http\Resources\Api\EntryTypeResource;
+use AdAstra\Http\Resources\Api\FieldLayoutResource;
+use AdAstra\Http\Resources\Api\StatusResource;
+use AdAstra\Models\EntryAuthor;
 use AdAstra\Models\EntryGroup;
+use AdAstra\Models\FieldLayout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use OpenApi\Attributes as OA;
@@ -108,7 +114,7 @@ class EntryGroups extends Controller
     {
         $group = EntryGroupsFacade::create($request->validated());
 
-        return (new EntryGroupResource($group->loadCount(['entries', 'entryTypes'])))
+        return (new EntryGroupResource($group->loadCount(['entries', 'entryTypes'])->load(['entryTypes', 'categoryGroups'])))
             ->response()
             ->setStatusCode(201);
     }
@@ -142,13 +148,151 @@ class EntryGroups extends Controller
             abort(404);
         }
 
-        $model = EntryGroup::withCount(['entries', 'entryTypes'])->find($group);
+        $model = EntryGroup::withCount(['entries', 'entryTypes'])
+            ->with(['entryTypes', 'categoryGroups'])
+            ->find($group);
 
         if (!$model instanceof EntryGroup) {
             abort(404);
         }
 
-        return new EntryGroupResource($model);
+        // One grouped query: how many of the group's entries sit in each status.
+        $statusCounts = $model->entries()
+            ->selectRaw('status_id, status_handle, COUNT(*) as count')
+            ->groupBy('status_id', 'status_handle')
+            ->get()
+            ->map(fn ($row) => [
+                'status_id' => $row->status_id,
+                'status_handle' => $row->status_handle,
+                'count' => (int)$row->count,
+            ])
+            ->values();
+
+        return (new EntryGroupResource($model))->additional(['status_counts' => $statusCounts]);
+    }
+
+    // -------------------------------------------------------------------------
+    // schema — everything the entry create/edit form needs, in one call
+    // -------------------------------------------------------------------------
+
+    #[OA\Get(
+        path: '/api/v1/entry-groups/{group}/schema',
+        operationId: 'getEntryGroupSchema',
+        summary: 'Get the entry form schema for a group',
+        description: 'Returns what an entry create/edit form needs: the group, its entry types, every field layout they use (the group layout and each type layout, as full tab/element/field trees), the statuses, the category groups with their categories, and the eligible authors. An entry\'s fields are the group layout\'s fields plus its type layout\'s fields.',
+        security: [['sanctum' => []]],
+        tags: ['Entry Groups'],
+        parameters: [
+            new OA\Parameter(name: 'group', in: 'path', required: true, description: 'ID of the entry group', schema: new OA\Schema(type: 'integer')),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Successful operation',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'group', ref: '#/components/schemas/EntryGroup'),
+                                new OA\Property(property: 'entry_types', type: 'array', items: new OA\Items(ref: '#/components/schemas/EntryType')),
+                                new OA\Property(property: 'field_layouts', type: 'array', description: 'Each distinct layout referenced by the group or its types (match on field_layout_id)', items: new OA\Items(ref: '#/components/schemas/FieldLayout')),
+                                new OA\Property(property: 'statuses', type: 'array', items: new OA\Items(ref: '#/components/schemas/Status')),
+                                new OA\Property(
+                                    property: 'category_groups',
+                                    type: 'array',
+                                    items: new OA\Items(
+                                        properties: [
+                                            new OA\Property(property: 'id', type: 'integer'),
+                                            new OA\Property(property: 'name', type: 'string'),
+                                            new OA\Property(property: 'handle', type: 'string'),
+                                            new OA\Property(property: 'categories', type: 'array', items: new OA\Items(ref: '#/components/schemas/Category')),
+                                        ],
+                                        type: 'object'
+                                    )
+                                ),
+                                new OA\Property(
+                                    property: 'authors',
+                                    type: 'array',
+                                    items: new OA\Items(
+                                        properties: [
+                                            new OA\Property(property: 'id', type: 'integer', description: 'User ID to send in an entry\'s authors array'),
+                                            new OA\Property(property: 'display_name', type: 'string'),
+                                        ],
+                                        type: 'object'
+                                    )
+                                ),
+                            ],
+                            type: 'object'
+                        ),
+                    ]
+                )
+            ),
+            new OA\Response(response: 401, description: 'Unauthenticated'),
+            new OA\Response(response: 404, description: 'Not found'),
+        ]
+    )]
+    public function schema(int $group): JsonResponse
+    {
+        if (!$this->can('read entries')) {
+            abort(404);
+        }
+
+        $model = EntryGroup::withCount(['entries', 'entryTypes'])
+            ->with([
+                'entryTypes.entryBehavior',
+                'statusGroup.statuses',
+                'categoryGroups.categories',
+            ])
+            ->find($group);
+
+        if (!$model instanceof EntryGroup) {
+            abort(404);
+        }
+
+        $layoutIds = $model->entryTypes->pluck('field_layout_id')
+            ->push($model->field_layout_id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        $layouts = FieldLayout::with('tabs.elements.field.fieldType')
+            ->whereIn('id', $layoutIds)
+            ->orderBy('name')
+            ->get();
+
+        $statuses = $model->statusGroup
+            ? $model->statusGroup->statuses->sortBy('sort_order')->values()
+            : collect();
+
+        // display_name is optional, so fall back to the user's own name:
+        // a picker needs a label for every author.
+        $authors = EntryAuthor::active()
+            ->with('user')
+            ->orderBy('display_name')
+            ->get()
+            ->map(fn (EntryAuthor $author) => [
+                'id' => $author->user_id,
+                'display_name' => $author->display_name ?: $author->user?->name,
+            ]);
+
+        return response()->json([
+            'data' => [
+                'group' => new EntryGroupResource($model),
+                'entry_types' => EntryTypeResource::collection($model->entryTypes),
+                'field_layouts' => FieldLayoutResource::collection($layouts),
+                'statuses' => StatusResource::collection($statuses),
+                'category_groups' => $model->categoryGroups->map(fn ($categoryGroup) => [
+                    'id' => $categoryGroup->id,
+                    'name' => $categoryGroup->name,
+                    'handle' => $categoryGroup->handle,
+                    'categories' => CategoryResource::collection(
+                        $categoryGroup->categories->sortBy('sort_order')->values()
+                    ),
+                ])->values(),
+                'authors' => $authors,
+            ],
+        ]);
     }
 
     // -------------------------------------------------------------------------
@@ -201,7 +345,9 @@ class EntryGroups extends Controller
 
         EntryGroupsFacade::update($model, $request->validated());
 
-        return new EntryGroupResource($model->refresh()->loadCount(['entries', 'entryTypes']));
+        return new EntryGroupResource(
+            $model->refresh()->loadCount(['entries', 'entryTypes'])->load(['entryTypes', 'categoryGroups'])
+        );
     }
 
     // -------------------------------------------------------------------------

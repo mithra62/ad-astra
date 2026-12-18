@@ -23,6 +23,20 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'field_layout_id', type: 'integer', format: 'int64', nullable: true, description: 'ID of the associated field layout'),
         new OA\Property(property: 'entries_count', type: 'integer', nullable: true, description: 'Total number of entries in this group (present when counted)'),
         new OA\Property(property: 'entry_types_count', type: 'integer', nullable: true, description: 'Total number of entry types in this group (present when counted)'),
+        new OA\Property(
+            property: 'entry_types',
+            type: 'array',
+            description: 'Entry types attached to this group (single-group responses)',
+            items: new OA\Items(
+                properties: [
+                    new OA\Property(property: 'id', type: 'integer'),
+                    new OA\Property(property: 'handle', type: 'string'),
+                    new OA\Property(property: 'title', type: 'string'),
+                ],
+                type: 'object'
+            )
+        ),
+        new OA\Property(property: 'category_groups', type: 'array', description: 'Category groups attached to this group (single-group responses)', items: new OA\Items(ref: '#/components/schemas/RelatedItem')),
         new OA\Property(property: 'created_at', type: 'string', format: 'date-time'),
         new OA\Property(property: 'updated_at', type: 'string', format: 'date-time'),
     ]
@@ -41,6 +55,14 @@ class EntryGroupResource extends JsonResource
             'field_layout_id' => $this->field_layout_id,
             'entries_count' => $this->whenCounted('entries'),
             'entry_types_count' => $this->whenCounted('entryTypes'),
+            'entry_types' => $this->whenLoaded(
+                'entryTypes',
+                fn () => $this->entryTypes->map(fn ($t) => ['id' => $t->id, 'handle' => $t->handle, 'title' => $t->name])->values()
+            ),
+            'category_groups' => $this->whenLoaded(
+                'categoryGroups',
+                fn () => $this->categoryGroups->map(fn ($g) => ['id' => $g->id, 'title' => $g->name])->values()
+            ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

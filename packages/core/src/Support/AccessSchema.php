@@ -44,6 +44,7 @@ final class AccessSchema
                 'edit entry group' => 'Allow users to edit entry groups',
                 'delete entry group' => 'Allow users to delete entry groups',
 
+                'read entry types' => 'Allow users to list and read entry types via the API',
                 'create entry type' => 'Allow users to create entry types',
                 'edit entry type' => 'Allow users to edit entry types',
                 'delete entry type' => 'Allow users to delete entry types',
@@ -73,15 +74,18 @@ final class AccessSchema
                 'reorder category' => 'Allow users to reorder categories',
             ],
             'fields' => [
+                'read field groups' => 'Allow users to list and read field groups via the API',
                 'create field group' => 'Allow users to create field groups',
                 'edit field group' => 'Allow users to edit field groups',
                 'delete field group' => 'Allow users to delete field groups',
 
+                'read fields' => 'Allow users to list and read fields and field types via the API',
                 'create field' => 'Allow users to create fields',
                 'edit field' => 'Allow users to edit fields',
                 'delete field' => 'Allow users to delete fields',
             ],
             'layouts' => [
+                'read field layouts' => 'Allow users to list and read field layouts via the API',
                 'create field layout' => 'Allow users to create field layouts',
                 'edit field layout' => 'Allow users to edit field layouts',
                 'delete field layout' => 'Allow users to delete field layouts',
@@ -92,6 +96,10 @@ final class AccessSchema
                 'delete media library' => 'Allow users to delete media libraries',
                 'reorder media library' => 'Allow users to reorder media libraries',
                 'upload media' => 'Allow users to upload media files',
+                'read media libraries' => 'Allow users to list and read media libraries via the API',
+                'read media' => 'Allow users to list, read and download media via the API',
+                'edit media' => 'Allow users to edit media via the API',
+                'delete media' => 'Allow users to delete media via the API',
             ],
         ];
     }
