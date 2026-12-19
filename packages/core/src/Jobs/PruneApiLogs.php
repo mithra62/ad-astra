@@ -12,14 +12,11 @@ class PruneApiLogs implements ShouldQueue
 
     /**
      * Delete api_logs rows that fall outside the retention window defined by
-     * ApiLog::prunable(), then re-queue this job for 02:00 tomorrow so it
-     * perpetuates without a cron entry.
+     * ApiLog::prunable() (config api.logging.retention_days, set with
+     * API_LOG_RETENTION_DAYS; 0 = keep forever). Scheduled daily at 02:00 in
+     * routes/console.php.
      *
-     * Initial kickoff (run once after deployment):
-     *   php artisan tinker --execute="AdAstra\Jobs\PruneApiLogs::dispatch()"
-     *
-     * To prune immediately from the shell at any time (does not affect the
-     * queue chain):
+     * To prune immediately from the shell at any time:
      *   php artisan model:prune --model="AdAstra\Models\ApiLog"
      */
     public function handle(): void

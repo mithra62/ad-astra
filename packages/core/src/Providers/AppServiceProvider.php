@@ -104,10 +104,12 @@ class AppServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__ . '/../../config/settings.php', 'settings');
         $this->mergeConfigFrom(__DIR__ . '/../../config/site.php', 'site');
         $this->mergeConfigFrom(__DIR__ . '/../../config/doctor.php', 'doctor');
+        $this->mergeConfigFrom(__DIR__ . '/../../config/api.php', 'api');
         $this->publishes([
             __DIR__ . '/../../config/settings.php' => config_path('settings.php'),
             __DIR__ . '/../../config/site.php' => config_path('site.php'),
             __DIR__ . '/../../config/doctor.php' => config_path('doctor.php'),
+            __DIR__ . '/../../config/api.php' => config_path('api.php'),
         ], 'adastra-config');
 
         // Doctor checks. The tag is the extension point: any package can add

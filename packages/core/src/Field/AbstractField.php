@@ -45,7 +45,7 @@ abstract class AbstractField implements ProvidesBlueprint
      */
     private ?Blueprint $blueprintCache = null;
 
-    public function __construct(array $settings, Field $field = null)
+    public function __construct(array $settings, ?Field $field = null)
     {
         $this->settings = $settings;
         $this->field = $field;

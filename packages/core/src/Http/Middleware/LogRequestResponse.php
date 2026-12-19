@@ -69,7 +69,7 @@ class LogRequestResponse
             'response_headers' => $this->encodeForLog(
                 $this->sanitizeHeaders($response->headers->all())
             ),
-            'response_status_code' => $response->status(),
+            'response_status_code' => $response->getStatusCode(),
         ]);
 
         return $response;

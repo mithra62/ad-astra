@@ -23,6 +23,44 @@ use OpenApi\Attributes as OA;
         new OA\Property(property: 'status_is_public', type: 'boolean', description: 'Whether the current status is publicly visible'),
         new OA\Property(property: 'published_at', type: 'string', format: 'date-time', nullable: true, description: 'Date/time the entry was published'),
         new OA\Property(
+            property: 'entry_type',
+            type: 'object',
+            nullable: true,
+            description: 'The entry type (when loaded)',
+            properties: [
+                new OA\Property(property: 'id', type: 'integer'),
+                new OA\Property(property: 'handle', type: 'string'),
+                new OA\Property(property: 'title', type: 'string'),
+            ]
+        ),
+        new OA\Property(
+            property: 'tree',
+            type: 'object',
+            nullable: true,
+            description: 'The Entry Tree node; null when the entry has none. parent_entry_id and parent are present on single-entry responses.',
+            properties: [
+                new OA\Property(property: 'uri', type: 'string'),
+                new OA\Property(property: 'handle', type: 'string'),
+                new OA\Property(property: 'depth', type: 'integer'),
+                new OA\Property(property: 'sort_order', type: 'integer'),
+                new OA\Property(property: 'template', type: 'string', nullable: true),
+                new OA\Property(property: 'is_home', type: 'boolean'),
+                new OA\Property(property: 'redirect_url', type: 'string', nullable: true),
+                new OA\Property(property: 'redirect_status', type: 'integer'),
+                new OA\Property(property: 'parent_entry_id', type: 'integer', nullable: true),
+                new OA\Property(
+                    property: 'parent',
+                    type: 'object',
+                    nullable: true,
+                    properties: [
+                        new OA\Property(property: 'id', type: 'integer'),
+                        new OA\Property(property: 'title', type: 'string', nullable: true),
+                        new OA\Property(property: 'uri', type: 'string'),
+                    ]
+                ),
+            ]
+        ),
+        new OA\Property(
             property: 'fields',
             type: 'object',
             nullable: true,
@@ -77,8 +115,55 @@ class EntryResource extends JsonResource
                 'categories',
                 fn () => $this->categories->map(fn ($c) => ['id' => $c->id, 'title' => $c->name])
             ),
+            'entry_type' => $this->whenLoaded(
+                'entryType',
+                fn () => $this->entryType ? [
+                    'id' => $this->entryType->id,
+                    'handle' => $this->entryType->handle,
+                    'title' => $this->entryType->name,
+                ] : null
+            ),
+            'tree' => $this->whenLoaded('entryTree', fn () => $this->treeArray()),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /**
+     * The entry's Entry Tree node, or null when it has none. The parent is
+     * included only when the controller loaded it (single-entry responses).
+     *
+     * @return array<string, mixed>|null
+     */
+    private function treeArray(): ?array
+    {
+        $node = $this->entryTree;
+
+        if (!$node) {
+            return null;
+        }
+
+        $tree = [
+            'uri' => $node->uri,
+            'handle' => $node->handle,
+            'depth' => $node->depth,
+            'sort_order' => $node->sort_order,
+            'template' => $node->template,
+            'is_home' => (bool)$node->is_home,
+            'redirect_url' => $node->redirect_url,
+            'redirect_status' => $node->redirect_status,
+        ];
+
+        if ($node->relationLoaded('parent')) {
+            $parent = $node->parent;
+            $tree['parent_entry_id'] = $parent?->entry_id;
+            $tree['parent'] = $parent ? [
+                'id' => $parent->entry_id,
+                'title' => $parent->relationLoaded('entry') ? $parent->entry?->title : null,
+                'uri' => $parent->uri,
+            ] : null;
+        }
+
+        return $tree;
     }
 }

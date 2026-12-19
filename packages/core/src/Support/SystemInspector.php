@@ -6,6 +6,15 @@ use Illuminate\Support\ServiceProvider;
 use ReflectionClass;
 use SplFileInfo;
 
+/**
+ * @phpstan-type PublishableConfig array{
+ *     provider: string,
+ *     source: string,
+ *     destination: string,
+ *     published: bool,
+ *     modified: bool|null
+ * }
+ */
 class SystemInspector
 {
     /**
@@ -35,6 +44,8 @@ class SystemInspector
     /**
      * Return config files packages have explicitly registered
      * with Laravel's publishing system.
+     *
+     * @return list<PublishableConfig>
      */
     public function publishableConfig(): array
     {
@@ -148,6 +159,8 @@ class SystemInspector
     /**
      * Application config files that match a registered package
      * publishing destination.
+     *
+     * @return list<PublishableConfig>
      */
     public function publishedPackageConfig(): array
     {

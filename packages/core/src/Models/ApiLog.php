@@ -50,10 +50,17 @@ class ApiLog extends Model
     }
 
     /**
+     * Retention is config-driven (api.logging.retention_days, set with
+     * API_LOG_RETENTION_DAYS). A retention of 0 means keep forever.
+     *
      * @return Builder<ApiLog>
      */
     public function prunable()
     {
-        return static::where('created_at', '<', now()->subDays(90));
+        $days = (int) config('api.logging.retention_days', 90);
+
+        return $days > 0
+            ? static::where('created_at', '<', now()->subDays($days))
+            : static::whereRaw('1 = 0');
     }
 }

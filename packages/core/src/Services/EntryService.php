@@ -363,12 +363,12 @@ class EntryService extends AbstractService
      * Record (or increment) a named metric for an entry on the given date.
      *
      * When a row already exists for (entry, metric, date) the $value is added to
-     * the existing total — repeated calls accumulate. Pass a custom $date to
+     * the existing total, so repeated calls accumulate. Pass a custom $date to
      * backfill historical data; defaults to today.
      *
-     * Race conditions are handled with a single retry on unique-constraint
-     * violation: if two processes both see no existing row and race to INSERT,
-     * the loser retries as an UPDATE increment.
+     * The write is a single atomic upsert against the (entry_id, metric,
+     * recorded_date) unique key: the database either inserts the row or adds
+     * $value to the stored total, so concurrent calls cannot lose increments.
      *
      * @param int $value Amount to add (defaults to 1).
      * @param Carbon|null $date Date to record against; defaults to today.
