@@ -11,6 +11,7 @@ Release --
 - ADDED: Additional unit and feature tests (OAuth token refresh, bot blocking, Users field, template route driver, recursive related-entry loading, admin account settings and user layout)
 - FIXED: Time field now enforces its `include_seconds` setting in both directions, and min/max checks compare correctly when the value and the limit differ in precision
 - FIXED: HTML field type had no admin input template
+- FIXED: Creating an entry with an Entry Tree is now atomic: the tree node is written in the entry's transaction, so a tree failure (duplicate root handle, invalid home placement) rolls back the entry instead of leaving it without a tree row. `afterCreate()` now runs after the tree node exists, and does not run when the tree fails
 - UPDATED: Code docblocks for PHPStan to hit level 5 (#81)
 - UPDATED: API log retention is now configurable via `API_LOG_RETENTION_DAYS` (default 90; `0` keeps logs forever)
 - UPDATED: Entry behavior aliases now register through `EntryBehaviorRegistry::register()` instead of `Relation::morphMap()`; custom behaviors registered via the morph map must move to the registry

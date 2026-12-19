@@ -17,6 +17,7 @@ class SpyEntryType extends AbstractEntryType
     public static int $afterCreateCalls = 0;
     public static int $beforeUpdateCalls = 0;
     public static int $afterUpdateCalls = 0;
+    public static ?bool $afterCreateSawTree = null;
 
     public static function reset(): void
     {
@@ -24,6 +25,7 @@ class SpyEntryType extends AbstractEntryType
         static::$afterCreateCalls = 0;
         static::$beforeUpdateCalls = 0;
         static::$afterUpdateCalls = 0;
+        static::$afterCreateSawTree = null;
     }
 
     public function beforeCreate(array $data): array
@@ -36,6 +38,7 @@ class SpyEntryType extends AbstractEntryType
     public function afterCreate(Entry $entry, array $data): void
     {
         static::$afterCreateCalls++;
+        static::$afterCreateSawTree = $entry->entryTree()->exists();
     }
 
     public function beforeUpdate(Entry $entry, array $data): array

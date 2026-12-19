@@ -20,13 +20,18 @@ use RuntimeException;
 
 class EntryRepository
 {
-    public function create(AbstractEntryType $entryType, array $data): Entry
+    /**
+     * @param callable(Entry): void|null $withinTransaction runs after the entry and
+     *        its relations are written, inside the same transaction, so dependent
+     *        writes (e.g. the Entry Tree node) commit or roll back with the entry
+     */
+    public function create(AbstractEntryType $entryType, array $data, ?callable $withinTransaction = null): Entry
     {
         // Wrap core creation in a transaction so any lock acquired in beforeCreate
         // (e.g. PodcastEpisodeEntryType locking the group row) is held until the
         // new entry row is committed. afterCreate runs outside the transaction
         // so its side effects (emails, webhooks, etc.) are not rolled back.
-        $entry = DB::transaction(function () use ($entryType, $data) {
+        $entry = DB::transaction(function () use ($entryType, $data, $withinTransaction) {
             $data = $entryType->beforeCreate($data);
 
             $record = $entryType->getRecord();
@@ -45,7 +50,13 @@ class EntryRepository
             $this->syncCategories($entry, $data['categories'] ?? []);
             $this->applyFieldValues($entry, $data['fields'] ?? []);
 
-            return $entry->refresh();
+            $entry->refresh();
+
+            if ($withinTransaction !== null) {
+                $withinTransaction($entry);
+            }
+
+            return $entry;
         });
 
         $entryType->afterCreate($entry, $data);

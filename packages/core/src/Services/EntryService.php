@@ -59,6 +59,12 @@ class EntryService extends AbstractService
      *   `afterCreate(Entry $entry, array $data): void` runs after the transaction
      *   commits, so its side effects (emails, webhooks, etc.) are not rolled back
      *   if persistence fails.
+     *
+     * Entry Tree:
+     *   When the type has has_entry_tree, the tree node is created in the same
+     *   transaction as the entry. If it fails, the entry is rolled back too, the
+     *   exception propagates, and afterCreate does not run. On success,
+     *   afterCreate sees the entry with its tree node in place.
      */
     public function create(string $typeHandle, array $data = []): Entry
     {
@@ -69,13 +75,15 @@ class EntryService extends AbstractService
             throw ValidationException::withMessages($errors);
         }
 
-        $entry = $this->repository->create($entryType, $data);
-
-        if ($entryType->getRecord()->has_entry_tree && filled($entry->handle)) {
-            $this->trees->createFromData($entry, $data);
-        }
-
-        return $entry;
+        // The tree node is created inside the entry's transaction, so a tree
+        // failure (handle collision, invalid home placement, ...) rolls back the
+        // entry instead of leaving it committed without a tree row. It is built
+        // from the caller's $data, not beforeCreate's copy, as it always was.
+        return $this->repository->create($entryType, $data, function (Entry $entry) use ($entryType, $data): void {
+            if ($entryType->getRecord()->has_entry_tree && filled($entry->handle)) {
+                $this->trees->createFromData($entry, $data);
+            }
+        });
     }
 
     /**
