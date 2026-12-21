@@ -16,7 +16,7 @@ class LibraryFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->words(2, true) . ' Library',
+            'name' => fake()->unique()->words(2, true) . ' Library',
             'handle' => fake()->unique()->regexify('[a-z]{4,8}-[a-z]{4,8}'),
             'adapter' => 'local',
             'adapter_settings' => null,
